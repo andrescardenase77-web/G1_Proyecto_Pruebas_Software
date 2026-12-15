@@ -2,7 +2,7 @@
 
 Sistema para gestionar autores, libros, lectores y préstamos de una biblioteca escolar.
 
-- **Backend:** Express 5, TypeScript, Prisma 6 y PostgreSQL.
+- **Backend:** Express 5, TypeScript, Prisma 6 y PostgreSQL en Supabase.
 - **Frontend:** React 19, TypeScript, Vite y Tailwind CSS.
 - **Pruebas:** Jest (backend) y Playwright (interfaz).
 
@@ -39,7 +39,7 @@ El backend sigue MVC; la vista es el frontend, una aplicación aparte.
 Navegador (React)
    │  HTTP + JSON, con Authorization: Bearer <token>
    ▼
-routes → middlewares → controllers → models → Prisma → PostgreSQL
+routes → middlewares → controllers → models → Prisma → PostgreSQL (Supabase)
 ```
 
 El esquema de datos está en `backend/prisma/schema.prisma`; `src/models` contiene las consultas y las reglas.
@@ -74,13 +74,20 @@ Todas las respuestas tienen la forma `{ exito, datos, total?, mensaje? }`.
 
 ## Ejecución local
 
-Requisitos: Node.js 22.12 o superior y PostgreSQL.
+Requisitos: Node.js 22.12 o superior y acceso al proyecto de Supabase.
 
-### 1. Crear la base de datos
+### 1. Base de datos en Supabase
 
-```sql
-CREATE DATABASE biblioteca_escolar;
-```
+La primera persona crea el proyecto en [supabase.com](https://supabase.com) y guarda la contraseña de la base. El resto del equipo usa ese mismo proyecto.
+
+El botón **Connect** del proyecto muestra las dos cadenas que se necesitan:
+
+| Variable | Conexión | Puerto | Uso |
+|---|---|---|---|
+| `DATABASE_URL` | Transaction pooler (añadir `?pgbouncer=true`) | 6543 | La aplicación |
+| `DIRECT_URL` | Session pooler | 5432 | Las migraciones |
+
+Si la contraseña tiene caracteres como `@`, `#` o `/`, codifíquelos (`%40`, `%23`, `%2F`).
 
 ### 2. Backend (http://localhost:3000)
 
@@ -90,7 +97,7 @@ npm install
 copy .env.example .env    # en Linux o macOS: cp
 ```
 
-Complete en `.env` la contraseña de PostgreSQL y un `JWT_SECRETO` largo y aleatorio. Después:
+Complete en `.env` las dos cadenas de Supabase y un `JWT_SECRETO` largo y aleatorio. Nunca suba `.env` al repositorio. Después:
 
 ```bash
 npm run bd:generar
@@ -98,6 +105,10 @@ npm run bd:migrar
 npm run bd:semilla
 npm run dev
 ```
+
+La base es compartida: `bd:migrar` y `bd:semilla` solo hacen falta la primera vez (la semilla no hace nada si ya hay datos). No ejecute `prisma migrate reset` ni `prisma migrate dev` contra ella, porque pueden borrar los datos de todos.
+
+Las tablas tienen activada la seguridad por filas (RLS) sin políticas, para que la API web de Supabase no pueda leerlas. Toda tabla nueva debe activarla en su migración.
 
 ### 3. Frontend (http://localhost:5173)
 
@@ -111,7 +122,9 @@ npm run dev
 
 El frontend usa `http://localhost:3000/api`. Para cambiarlo, copie `.env.example` a `.env` y ajuste `VITE_URL_API`.
 
-### Usuarios de ejemplo (solo desarrollo local)
+### Usuarios de ejemplo
+
+Sus contraseñas son públicas en este repositorio: cámbielas o elimine estas cuentas antes de publicar el backend en Internet.
 
 | Rol | Correo | Contraseña |
 |---|---|---|
@@ -121,7 +134,7 @@ El frontend usa `http://localhost:3000/api`. Para cambiarlo, copie `.env.example
 
 ## Pruebas de Playwright
 
-No necesitan el backend ni PostgreSQL: el API se simula con `page.route()`.
+No necesitan el backend ni Supabase: el API se simula con `page.route()`.
 
 ```bash
 cd frontend
