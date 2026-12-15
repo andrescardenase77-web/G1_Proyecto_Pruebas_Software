@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  BIBLIOTECARIO
+  LECTOR
+}
+
+enum EstadoPrestamo {
+  ACTIVO
+  RETRASADO
+  DEVUELTO
+}
+
+model Usuario {
+  id             Int      @id @default(autoincrement())
+  correo         String   @unique @db.VarChar(100)
+  contrasenaHash String
+  nombre         String   @db.VarChar(100)
+  rol            Rol
+  lectorId       Int?     @unique
+  lector         Lector?  @relation(fields: [lectorId], references: [id], onDelete: Cascade)
+  creadoEn       DateTime @default(now())
+
+  @@map("usuarios")
+}
+
+model Autor {
+  id             Int          @id @default(autoincrement())
+  nombre         String       @db.VarChar(100)
+  nacionalidad   String?      @db.VarChar(50)
+  sitioWeb       String?      @db.VarChar(150)
+  anioNacimiento Int?
+  libros         LibroAutor[]
+
+  @@map("autores")
+}
+
+model Libro {
+  id                    Int          @id @default(autoincrement())
+  isbn                  String       @unique @db.VarChar(20)
+  titulo                String       @db.VarChar(150)
+  anio                  Int?
+  ejemplaresDisponibles Int          @default(0)
+  autores               LibroAutor[]
+  prestamos             Prestamo[]
+
+  @@index([titulo])
+  @@map("libros")
+}
+
+model LibroAutor {
+  libroId Int
+  autorId Int
+  libro   Libro @relation(fields: [libroId], references: [id], onDelete: Cascade)
+  autor   Autor @relation(fields: [autorId], references: [id], onDelete: Restrict)
+
+  @@id([libroId, autorId])
+  @@index([autorId])
+  @@map("libros_autores")
+}
+
+model Lector {
+  id                  Int        @id @default(autoincrement())
+  matricula           String     @unique @db.VarChar(20)
+  nombre              String     @db.VarChar(100)
+  gradoCurso          String?    @db.VarChar(50)
+  correoInstitucional String     @unique @db.VarChar(100)
+  sancionado          Boolean    @default(false)
+  usuario             Usuario?
+  prestamos           Prestamo[]
+
+  @@index([gradoCurso])
+  @@map("lectores")
+}
+
+model Prestamo {
+  id                      Int            @id @default(autoincrement())
+  libroId                 Int
+  lectorId                Int
+  libro                   Libro          @relation(fields: [libroId], references: [id], onDelete: Restrict)
+  lector                  Lector         @relation(fields: [lectorId], references: [id], onDelete: Restrict)
+  fechaPrestamo           DateTime       @default(now())
+  fechaDevolucionEstimada DateTime
+  fechaDevolucionReal     DateTime?
+  estado                  EstadoPrestamo @default(ACTIVO)
+  observaciones           String         @default("")
+  creadoEn                DateTime       @default(now())
+  actualizadoEn           DateTime       @updatedAt
+
+  @@index([lectorId, estado])
+  @@index([estado, fechaDevolucionEstimada])
+  @@index([libroId, estado])
+  @@map("prestamos")
+}
