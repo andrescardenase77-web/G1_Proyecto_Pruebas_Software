@@ -4,7 +4,7 @@ Sistema para gestionar autores, libros, lectores y préstamos de una biblioteca 
 
 - **Backend:** Express 5, TypeScript, Prisma 6 y PostgreSQL en Supabase.
 - **Frontend:** React 19, TypeScript, Vite y Tailwind CSS.
-- **Pruebas:** Jest (backend) y Playwright (interfaz).
+- **Pruebas:** Jest (backend), Vitest (componentes) y Playwright (interfaz).
 
 ## Estructura
 
@@ -152,9 +152,18 @@ npx playwright show-report                # abre el informe HTML
 | `flujos.spec.ts` | Libros, préstamos, devoluciones, sanciones y vista del lector |
 | `auxiliares.ts` | Función de inicio de sesión y simulación del API |
 
+## Pruebas unitarias
+
+| Carpeta | Archivos | Qué prueban |
+|---|---|---|
+| `backend/tests/` | `*.test.ts` (Jest) | El API, el modelo de libros y el manejador de errores, con Prisma simulado |
+| `frontend/src/` | `*.test.tsx` (Vitest y Testing Library) | Componentes React y pantalla de ingreso |
+
+En ambas carpetas, `npm run test:coverage` genera el informe en `coverage/`. En el frontend la cobertura mide solo `componentes/` e `Ingresar.tsx`.
+
 ## Otras verificaciones
 
 | Carpeta | Comandos |
 |---|---|
 | `backend/` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage`, `npm run build` |
-| `frontend/` | `npm run typecheck`, `npm run build` |
+| `frontend/` | `npm run typecheck`, `npm test`, `npm run test:coverage`, `npm run build` |
