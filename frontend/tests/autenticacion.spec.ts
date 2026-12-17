@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { bibliotecario, fallo, iniciarSesion, irA, lector, simularApi } from './auxiliares';
+import { bibliotecario, escucharApi, expect, iniciarSesion, irA, test } from './auxiliares';
 
 test.describe('Inicio de sesión', () => {
   test('muestra la interfaz de ingreso', async ({ page }) => {
@@ -11,7 +10,7 @@ test.describe('Inicio de sesión', () => {
   });
 
   test('valida el formulario vacío sin llamar al API', async ({ page }) => {
-    const peticiones = await simularApi(page);
+    const peticiones = escucharApi(page);
     await page.goto('/ingresar');
     await page.getByRole('button', { name: 'Ingresar' }).click();
     await expect(page.getByText('El correo es obligatorio')).toBeVisible();
@@ -20,9 +19,8 @@ test.describe('Inicio de sesión', () => {
   });
 
   test('informa las credenciales inválidas', async ({ page }) => {
-    await simularApi(page, { 'POST /autenticacion/iniciar-sesion': fallo(401, 'Correo o contraseña incorrectos') });
     await page.goto('/ingresar');
-    await page.getByLabel('Correo').fill('ana@colegio.edu');
+    await page.getByLabel('Correo').fill(bibliotecario.correo);
     await page.getByLabel('Contraseña').fill('incorrecta');
     await page.getByRole('button', { name: 'Ingresar' }).click();
     await expect(page.getByRole('alert')).toHaveText('Correo o contraseña incorrectos');
@@ -31,7 +29,7 @@ test.describe('Inicio de sesión', () => {
 
   test('ingresa con credenciales válidas y cierra sesión', async ({ page }) => {
     await iniciarSesion(page);
-    await expect(page.getByText(bibliotecario.nombre)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Préstamos' })).toBeVisible();
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
   });
@@ -43,7 +41,8 @@ test.describe('Rutas protegidas', () => {
     await expect(page).toHaveURL(/\/ingresar$/);
   });
 
-  test('un lector no puede abrir la gestión de lectores', async ({ page }) => {
+  test('un lector no puede abrir la gestión de lectores', async ({ page, datos }) => {
+    const lector = await datos.crearLector();
     await iniciarSesion(page, lector);
     await expect(page.getByRole('link', { name: 'Lectores' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Nuevo libro' })).toHaveCount(0);
@@ -52,8 +51,15 @@ test.describe('Rutas protegidas', () => {
   });
 
   test('cierra la sesión cuando el API responde 401', async ({ page }) => {
-    await iniciarSesion(page, bibliotecario, { 'GET /autores': fallo(401, 'La sesión no es válida o ha expirado') });
+    await iniciarSesion(page);
+    // Se daña el token guardado: la siguiente petición la rechaza el backend de verdad
+    await page.evaluate(() => {
+      const sesion = JSON.parse(sessionStorage.getItem('biblioteca.sesion')!);
+      sessionStorage.setItem('biblioteca.sesion', JSON.stringify({ ...sesion, token: 'token-invalido' }));
+    });
+    const rechazo = page.waitForResponse((r) => r.url().endsWith('/api/autores') && r.status() === 401);
     await irA(page, 'Autores');
+    await rechazo;
     await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
   });
 });

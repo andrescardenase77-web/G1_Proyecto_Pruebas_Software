@@ -4,7 +4,7 @@ Sistema para gestionar autores, libros, lectores y préstamos de una biblioteca 
 
 - **Backend:** Express 5, TypeScript, Prisma 6 y PostgreSQL en Supabase.
 - **Frontend:** React 19, TypeScript, Vite y Tailwind CSS.
-- **Pruebas:** Jest (backend), Vitest (componentes) y Playwright (interfaz).
+- **Pruebas:** Jest (backend) y Playwright (interfaz).
 
 ## Estructura
 
@@ -134,12 +134,15 @@ Sus contraseñas son públicas en este repositorio: cámbielas o elimine estas c
 
 ## Pruebas de Playwright
 
-No necesitan el backend ni Supabase: el API se simula con `page.route()`.
+Usan el backend real y la base de Supabase. Cada prueba crea sus propios autores, libros, lectores y préstamos con el prefijo `[E2E]`, y al terminar los borra por el API, pase o falle. Antes de empezar también borra lo que haya quedado de una corrida interrumpida.
+
+Necesitan `backend/.env` configurado y la cuenta de bibliotecario de la semilla (o las variables `E2E_CORREO` y `E2E_CONTRASENA`). Si el backend no está abierto, Playwright lo levanta. No las corran dos personas a la vez contra la misma base.
 
 ```bash
 cd frontend
 npx playwright install chromium firefox   # solo la primera vez
-npm run test:e2e                          # compila y prueba en ambos navegadores
+npm run test:e2e                          # compila y prueba en ambos navegadores, de una en una
+npm run test:e2e:ui                       # compila y abre el panel de Playwright
 npx playwright show-report                # abre el informe HTML
 ```
 
@@ -150,20 +153,19 @@ npx playwright show-report                # abre el informe HTML
 | `autenticacion.spec.ts` | Interfaz de ingreso, credenciales válidas e inválidas, rutas protegidas |
 | `formularios.spec.ts` | Los formularios vacíos no se envían |
 | `flujos.spec.ts` | Libros, préstamos, devoluciones, sanciones y vista del lector |
-| `auxiliares.ts` | Función de inicio de sesión y simulación del API |
+| `auxiliares.ts` | Inicio de sesión, creación de datos de prueba y limpieza |
 
 ## Pruebas unitarias
 
 | Carpeta | Archivos | Qué prueban |
 |---|---|---|
 | `backend/tests/` | `*.test.ts` (Jest) | El API, el modelo de libros y el manejador de errores, con Prisma simulado |
-| `frontend/src/` | `*.test.tsx` (Vitest y Testing Library) | Componentes React y pantalla de ingreso |
 
-En ambas carpetas, `npm run test:coverage` genera el informe en `coverage/`. En el frontend la cobertura mide solo `componentes/` e `Ingresar.tsx`.
+En `backend/`, `npm run test:coverage` genera el informe en `coverage/`.
 
 ## Otras verificaciones
 
 | Carpeta | Comandos |
 |---|---|
 | `backend/` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage`, `npm run build` |
-| `frontend/` | `npm run typecheck`, `npm test`, `npm run test:coverage`, `npm run build` |
+| `frontend/` | `npm run typecheck`, `npm run build` |

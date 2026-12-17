@@ -1,0 +1,109 @@
+{
+  "info": {
+    "name": "Biblioteca escolar",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Iniciar sesion",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:3000/api/autenticacion/iniciar-sesion",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"correo\": \"bibliotecario@biblioteca.edu\",\n  \"contrasena\": \"Biblioteca123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('token', pm.response.json().datos.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Perfil",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/autenticacion/perfil"
+      }
+    },
+    {
+      "name": "03 Listar libros",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/libros?titulo=a"
+      }
+    },
+    {
+      "name": "04 Listar autores",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/autores"
+      }
+    },
+    {
+      "name": "05 Listar lectores",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/lectores"
+      }
+    },
+    {
+      "name": "06 Listar prestamos",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/prestamos"
+      }
+    },
+    {
+      "name": "07 Prestamos retrasados",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:3000/api/prestamos/retrasados"
+      }
+    }
+  ]
+}

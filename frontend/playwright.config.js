@@ -1,8 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Las pruebas usan el backend y la base de datos reales (ver tests/auxiliares.ts).
 export default defineConfig({
   testDir: './tests',
-  timeout: 30000,
+  // De una en una: comparten base de datos y la limpieza borra todo lo que empiece con [E2E]
+  fullyParallel: false,
+  workers: 1,
+  // Margen para la latencia de Supabase
+  timeout: 90000,
+  expect: { timeout: 15000 },
   forbidOnly: !!process.env.CI,
   // Un reintento, necesario para que "on-first-retry" genere la traza
   retries: 1,
@@ -16,9 +22,18 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } }
   ],
-  webServer: {
-    command: 'npm run preview',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI
-  }
+  // Si el backend o el frontend ya están abiertos, se usan esos
+  webServer: [
+    {
+      command: 'npm run dev',
+      cwd: '../backend',
+      url: 'http://localhost:3000',
+      reuseExistingServer: true
+    },
+    {
+      command: 'npm run preview',
+      url: 'http://localhost:4173',
+      reuseExistingServer: !process.env.CI
+    }
+  ]
 });

@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { iniciarSesion, irA } from './auxiliares';
+import { escucharApi, expect, iniciarSesion, irA, test } from './auxiliares';
 
 const casos = [
   { pagina: 'Libros', abrir: 'Nuevo libro', boton: 'Guardar libro', mensajes: ['El ISBN es obligatorio', 'El título es obligatorio', 'Seleccione al menos un autor'] },
@@ -10,16 +9,16 @@ const casos = [
 
 for (const { pagina, abrir, boton, mensajes } of casos) {
   test(`${pagina}: no envía un formulario vacío`, async ({ page }) => {
-    const peticiones = await iniciarSesion(page);
+    await iniciarSesion(page);
     await irA(page, pagina);
     if (abrir) {
       await page.getByRole('button', { name: abrir }).click();
     }
+    const peticiones = escucharApi(page);
     await page.getByRole('button', { name: boton }).click();
     for (const mensaje of mensajes) {
       await expect(page.getByRole('alert').filter({ hasText: mensaje })).toBeVisible();
     }
-    // La única escritura permitida es la del inicio de sesión
-    expect(peticiones.filter((p) => p.method() !== 'GET')).toHaveLength(1);
+    expect(peticiones.filter((p) => !p.startsWith('GET'))).toEqual([]);
   });
 }

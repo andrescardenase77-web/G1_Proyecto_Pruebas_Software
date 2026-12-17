@@ -1,85 +1,84 @@
-import { expect, test } from '@playwright/test';
-import { autor, bibliotecario, exito, fallo, ficha, iniciarSesion, irA, lector, libro, prestamo } from './auxiliares';
+import { expect, iniciarSesion, irA, isbnAleatorio, PREFIJO, test } from './auxiliares';
 
-test('registra un libro y lo muestra en el catálogo', async ({ page }) => {
-  const nuevo = { ...libro, id: 2, titulo: 'El coronel no tiene quien le escriba', isbn: '9780307475466' };
-  let libros = [libro];
-  const peticiones = await iniciarSesion(page, bibliotecario, {
-    'GET /libros': () => exito(libros),
-    'POST /libros': () => {
-      libros = [libro, nuevo];
-      return exito(nuevo, 'Libro registrado exitosamente', 201);
-    }
-  });
+test('registra un libro y lo muestra en el catálogo', async ({ page, datos }) => {
+  const autor = await datos.crearAutor();
+  const titulo = `${PREFIJO} Libro registrado desde la interfaz`;
 
+  await iniciarSesion(page);
   await page.getByRole('button', { name: 'Nuevo libro' }).click();
-  await page.getByLabel('ISBN').fill(nuevo.isbn);
-  await page.getByLabel('Título', { exact: true }).fill(nuevo.titulo);
+  await page.getByLabel('ISBN').fill(isbnAleatorio());
+  await page.getByLabel('Título', { exact: true }).fill(titulo);
   await page.getByLabel(autor.nombre).check();
   await page.getByRole('button', { name: 'Guardar libro' }).click();
 
   await expect(page.getByRole('status')).toHaveText('Libro registrado exitosamente');
-  await expect(page.getByRole('cell', { name: nuevo.titulo, exact: true })).toBeVisible();
-  const envio = peticiones.find((p) => p.method() === 'POST' && p.url().endsWith('/libros'));
-  expect(envio?.postDataJSON()).toMatchObject({ isbn: nuevo.isbn, autorIds: [1], ejemplaresDisponibles: 1 });
+  await expect(page.getByRole('cell', { name: titulo, exact: true })).toBeVisible();
+  // Se comprueba que de verdad quedó en la base
+  const guardado = (await datos.libros()).find((l) => l.titulo === titulo);
+  expect(guardado?.autores.map((a) => a.id)).toEqual([autor.id]);
 });
 
-test('muestra el error del servidor al eliminar un libro prestado', async ({ page }) => {
-  await iniciarSesion(page, bibliotecario, {
-    'DELETE /libros/1': fallo(409, 'No se puede eliminar un libro con préstamos activos o retrasados')
-  });
+test('muestra el error del servidor al eliminar un libro prestado', async ({ page, datos }) => {
+  const libro = await datos.crearLibro();
+  await datos.crearPrestamo(libro, await datos.crearLector());
+
+  await iniciarSesion(page);
   page.on('dialog', (dialogo) => dialogo.accept());
   await page.getByRole('button', { name: `Eliminar ${libro.titulo}` }).click();
+
   await expect(page.getByRole('alert')).toContainText('préstamos activos');
+  expect((await datos.libro(libro.id)).titulo).toBe(libro.titulo);
 });
 
-test('registra un préstamo', async ({ page }) => {
-  const peticiones = await iniciarSesion(page, bibliotecario, {
-    'POST /prestamos': exito(prestamo, 'Préstamo registrado exitosamente', 201)
-  });
+test('registra un préstamo', async ({ page, datos }) => {
+  const libro = await datos.crearLibro(2);
+  const lector = await datos.crearLector();
+
+  await iniciarSesion(page);
   await irA(page, 'Préstamos');
-  await page.getByLabel('Lector').selectOption(String(ficha.id));
+  await page.getByLabel('Lector').selectOption(String(lector.id));
   await page.getByLabel('Libro').selectOption(String(libro.id));
-  await page.getByLabel('Fecha de devolución').fill('2027-01-15');
+  const enUnMes = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await page.getByLabel('Fecha de devolución').fill(enUnMes);
   await page.getByRole('button', { name: 'Registrar préstamo' }).click();
 
   await expect(page.getByRole('status')).toHaveText('Préstamo registrado exitosamente');
-  const envio = peticiones.find((p) => p.method() === 'POST' && p.url().endsWith('/prestamos'));
-  expect(envio?.postDataJSON()).toEqual({ lectorId: 1, libroId: 1, fechaDevolucionEstimada: '2027-01-15' });
+  expect((await datos.libro(libro.id)).ejemplaresDisponibles).toBe(1);
 });
 
-test('devuelve un libro e informa la sanción', async ({ page }) => {
-  let estado = 'ACTIVO';
-  await iniciarSesion(page, bibliotecario, {
-    'GET /prestamos': () => exito([{ ...prestamo, estado }]),
-    'POST /prestamos/1/devolucion': () => {
-      estado = 'DEVUELTO';
-      return exito({ detalle: 'Devolución fuera de plazo: se aplicó una sanción al lector.' }, 'Devolución procesada con éxito');
-    }
-  });
+test('devuelve un libro e informa la sanción', async ({ page, datos }) => {
+  const libro = await datos.crearLibro();
+  const lector = await datos.crearLector();
+  await datos.vencer(await datos.crearPrestamo(libro, lector));
+
+  await iniciarSesion(page);
   await irA(page, 'Préstamos');
-  await page.getByRole('button', { name: `Devolver ${libro.titulo} de ${ficha.nombre}` }).click();
+  await page.getByRole('button', { name: `Devolver ${libro.titulo} de ${lector.nombre}` }).click();
 
   await expect(page.getByRole('status')).toContainText('se aplicó una sanción');
-  await expect(page.getByRole('cell', { name: 'Devuelto', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Devolver/ })).toHaveCount(0);
+  const fila = page.getByRole('row').filter({ hasText: libro.titulo });
+  await expect(fila.getByRole('cell', { name: 'Devuelto', exact: true })).toBeVisible();
+  await expect(fila.getByRole('button', { name: /^Devolver/ })).toHaveCount(0);
+  expect((await datos.lector(lector.id)).sancionado).toBe(true);
 });
 
-test('sanciona a un lector', async ({ page }) => {
-  let sancionado = false;
-  await iniciarSesion(page, bibliotecario, {
-    'GET /lectores': () => exito([{ ...ficha, sancionado }]),
-    'PATCH /lectores/1/sancion': () => {
-      sancionado = true;
-      return exito(ficha, 'Estado de sanción actualizado a: true');
-    }
-  });
+test('sanciona a un lector', async ({ page, datos }) => {
+  const lector = await datos.crearLector();
+
+  await iniciarSesion(page);
   await irA(page, 'Lectores');
-  await page.getByRole('button', { name: `Sancionar a ${ficha.nombre}` }).click();
-  await expect(page.getByRole('cell', { name: 'Sancionado', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: `Sancionar a ${lector.nombre}` }).click();
+
+  const fila = page.getByRole('row').filter({ hasText: lector.nombre });
+  await expect(fila.getByRole('cell', { name: 'Sancionado', exact: true })).toBeVisible();
+  expect((await datos.lector(lector.id)).sancionado).toBe(true);
 });
 
-test('un lector consulta sus préstamos', async ({ page }) => {
+test('un lector consulta sus préstamos', async ({ page, datos }) => {
+  const libro = await datos.crearLibro();
+  const lector = await datos.crearLector();
+  await datos.crearPrestamo(libro, lector);
+
   await iniciarSesion(page, lector);
   await irA(page, 'Mis préstamos');
   await expect(page.getByRole('heading', { name: 'Mis préstamos' })).toBeVisible();
